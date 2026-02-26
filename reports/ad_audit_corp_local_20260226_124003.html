@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Active Directory Security Audit Report</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #0a0e1a; --surface: #111827; --surface2: #1a2332;
+    --border: #1e2d3d; --text: #e2e8f0; --muted: #8b949e;
+    --accent: #3b82f6; --critical: #e74c3c; --high: #e67e22;
+    --medium: #f1c40f; --low: #2ecc71; --info: #95a5a6;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Inter', sans-serif; background: var(--bg);
+    color: var(--text); min-height: 100vh; line-height: 1.6;
+  }
+
+  /* ── HEADER ── */
+  .header {
+    background: linear-gradient(135deg, #0f172a 0%, #1e3a5f 50%, #0f172a 100%);
+    border-bottom: 1px solid var(--border); padding: 40px 60px;
+    position: relative; overflow: hidden;
+  }
+  .header::before {
+    content: ''; position: absolute; top: -50%; left: -50%;
+    width: 200%; height: 200%;
+    background: radial-gradient(ellipse at 60% 50%, rgba(59,130,246,0.08) 0%, transparent 60%);
+    pointer-events: none;
+  }
+  .header-inner { max-width: 1400px; margin: 0 auto; position: relative; }
+  .header-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 30px; }
+  .logo { display: flex; align-items: center; gap: 12px; }
+  .logo-icon {
+    width: 44px; height: 44px; background: var(--accent);
+    border-radius: 10px; display: flex; align-items: center; justify-content: center;
+    font-size: 22px;
+  }
+  .logo-text { font-size: 18px; font-weight: 700; letter-spacing: -0.3px; }
+  .logo-sub { font-size: 12px; color: var(--muted); }
+  .report-meta { text-align: right; font-size: 12px; color: var(--muted); }
+  .report-meta strong { color: var(--text); }
+  .header-title { font-size: 38px; font-weight: 800; letter-spacing: -1px; margin-bottom: 8px;
+    background: linear-gradient(to right, #e2e8f0, #93c5fd); -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent; background-clip: text; }
+  .header-subtitle { font-size: 15px; color: var(--muted); }
+
+  /* ── LAYOUT ── */
+  .main { max-width: 1400px; margin: 0 auto; padding: 40px 60px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-bottom: 30px; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 30px; }
+  section { margin-bottom: 40px; }
+  h2 { font-size: 20px; font-weight: 700; margin-bottom: 18px; display: flex; align-items: center; gap: 10px; }
+  h2 .section-num {
+    width: 28px; height: 28px; background: var(--accent); border-radius: 6px;
+    display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700;
+  }
+
+  /* ── CARDS ── */
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 14px; padding: 24px; transition: transform 0.2s;
+  }
+  .card:hover { transform: translateY(-2px); }
+  .card-label { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin-bottom: 8px; }
+  .card-value { font-size: 36px; font-weight: 800; line-height: 1; }
+  .card-sub { font-size: 12px; color: var(--muted); margin-top: 6px; }
+
+  /* ── RISK GAUGE ── */
+  .gauge-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 14px; padding: 32px; text-align: center;
+    grid-column: span 1;
+  }
+  .risk-score-circle {
+    width: 140px; height: 140px; border-radius: 50%; margin: 0 auto 16px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-size: 42px; font-weight: 900; border: 6px solid;
+    box-shadow: 0 0 40px -10px;
+  }
+  .risk-level-badge {
+    display: inline-block; padding: 6px 18px; border-radius: 20px;
+    font-size: 14px; font-weight: 700; margin-top: 10px; letter-spacing: 1px;
+  }
+
+  /* ── PROGRESS BARS ── */
+  .score-bar-wrap { margin-bottom: 14px; }
+  .score-bar-label { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px; }
+  .score-bar-bg { background: var(--surface2); border-radius: 4px; height: 8px; overflow: hidden; }
+  .score-bar-fill { height: 100%; border-radius: 4px; transition: width 0.8s cubic-bezier(.4,0,.2,1); }
+
+  /* ── BADGES ── */
+  .badge {
+    display: inline-block; padding: 3px 10px; border-radius: 11px;
+    font-size: 11px; font-weight: 700; letter-spacing: 0.5px; color: #fff;
+    text-transform: uppercase;
+  }
+  .mitre { font-size: 11px; color: var(--accent); border: 1px solid var(--accent);
+    border-radius: 4px; padding: 2px 6px; font-family: monospace; }
+
+  /* ── FINDINGS ── */
+  .filter-bar { display: flex; gap: 10px; margin-bottom: 18px; flex-wrap: wrap; }
+  .filter-btn {
+    padding: 6px 16px; border-radius: 20px; border: 1px solid var(--border);
+    background: var(--surface); color: var(--text); cursor: pointer;
+    font-size: 12px; font-weight: 600; transition: all 0.2s;
+  }
+  .filter-btn.active, .filter-btn:hover { background: var(--accent); border-color: var(--accent); }
+  .finding-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px; margin-bottom: 14px;
+    border-left: 4px solid; transition: all 0.2s;
+  }
+  .finding-card:hover { background: var(--surface2); }
+  .finding-header { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+  .finding-card p { color: var(--muted); font-size: 14px; margin-bottom: 10px; }
+  .finding-card ul { padding-left: 20px; font-size: 13px; color: var(--muted); margin-bottom: 10px; }
+  .finding-card code { background: var(--surface2); padding: 2px 6px; border-radius: 4px; font-size: 12px; }
+  .remediation {
+    background: rgba(59,130,246,0.08); border: 1px solid rgba(59,130,246,0.2);
+    border-radius: 8px; padding: 10px 14px; font-size: 13px;
+  }
+
+  /* ── ATTACK PATHS ── */
+  .attack-path {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px; margin-bottom: 14px;
+    border-left: 4px solid var(--critical);
+  }
+  .path-header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+  .path-chain { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin-bottom: 12px; }
+  .path-node {
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 6px; padding: 4px 10px; font-size: 12px; font-weight: 500;
+  }
+  .path-chain span + span::before { content: ' → '; color: var(--muted); font-size: 12px; }
+  .prob {
+    margin-left: auto; font-size: 13px; font-weight: 700;
+    color: var(--critical); background: rgba(231,76,60,0.1);
+    padding: 3px 10px; border-radius: 6px;
+  }
+
+  /* ── SIMULATION TABLE ── */
+  .sim-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .sim-table th {
+    text-align: left; padding: 10px 14px; font-size: 11px;
+    text-transform: uppercase; letter-spacing: 1px; color: var(--muted);
+    border-bottom: 1px solid var(--border);
+  }
+  .sim-table td { padding: 12px 14px; border-bottom: 1px solid rgba(255,255,255,0.04); }
+  .sim-table tr:hover td { background: var(--surface2); }
+  .pos-delta { color: var(--low); font-weight: 700; }
+  .neg-delta { color: var(--critical); font-weight: 700; }
+
+  /* ── DOMAIN STATS ── */
+  .stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+  .stat-item { text-align: center; }
+  .stat-num { font-size: 28px; font-weight: 800; color: var(--accent); }
+  .stat-lbl { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+  /* ── FOOTER ── */
+  .footer {
+    text-align: center; padding: 30px 60px;
+    border-top: 1px solid var(--border); color: var(--muted); font-size: 12px;
+    margin-top: 30px;
+  }
+
+  /* ── CHART CONTAINER ── */
+  .chart-container { position: relative; height: 220px; }
+
+  @media (max-width: 900px) {
+    .main, .header { padding: 20px; }
+    .grid-3, .grid-2 { grid-template-columns: 1fr; }
+    .stat-grid { grid-template-columns: repeat(2, 1fr); }
+    .header-title { font-size: 26px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header class="header">
+  <div class="header-inner">
+    <div class="header-top">
+      <div class="logo">
+        <div class="logo-icon">🔐</div>
+        <div>
+          <div class="logo-text">AD Audit Engine</div>
+          <div class="logo-sub">Active Directory Security Assessment</div>
+        </div>
+      </div>
+      <div class="report-meta">
+        <div>Organisation: <strong>Organisation</strong></div>
+        <div>Domain: <strong>corp.local</strong></div>
+        <div>Generated: <strong>2026-02-26 12:40 UTC</strong></div>
+        <div>Classification: <strong style="color:var(--critical)">CONFIDENTIAL</strong></div>
+      </div>
+    </div>
+    <h1 class="header-title">Active Directory Security Audit Report</h1>
+    <p class="header-subtitle">Executive-level security posture assessment with automated risk scoring, attack path modeling, and remediation guidance.</p>
+  </div>
+</header>
+
+<main class="main">
+
+  <!-- SECTION 1: EXECUTIVE SUMMARY -->
+  <section>
+    <h2><span class="section-num">1</span> Executive Summary</h2>
+    <div class="grid-3">
+
+      <!-- Risk Gauge -->
+      <div class="gauge-card">
+        <div class="card-label">Overall Risk Score</div>
+        <div class="risk-score-circle" style="border-color:#e67e22; box-shadow: 0 0 40px -10px #e67e22; color:#e67e22">
+          81
+        </div>
+        <div class="card-label" style="margin-top:4px">out of 100</div>
+        <span class="risk-level-badge" style="background:#e67e2222; color:#e67e22; border:1px solid #e67e2255">
+          HIGH
+        </span>
+      </div>
+
+      <!-- Finding counts -->
+      <div class="card">
+        <div class="card-label">Finding Breakdown</div>
+        <div style="margin-top:10px">
+          <div class="score-bar-wrap">
+            <div class="score-bar-label"><span style="color:#e74c3c">CRITICAL</span><span>7</span></div>
+            <div class="score-bar-bg"><div class="score-bar-fill" style="width:56%; background:#e74c3c"></div></div>
+          </div><div class="score-bar-wrap">
+            <div class="score-bar-label"><span style="color:#e67e22">HIGH</span><span>8</span></div>
+            <div class="score-bar-bg"><div class="score-bar-fill" style="width:64%; background:#e67e22"></div></div>
+          </div><div class="score-bar-wrap">
+            <div class="score-bar-label"><span style="color:#f1c40f">MEDIUM</span><span>6</span></div>
+            <div class="score-bar-bg"><div class="score-bar-fill" style="width:48%; background:#f1c40f"></div></div>
+          </div><div class="score-bar-wrap">
+            <div class="score-bar-label"><span style="color:#2ecc71">LOW</span><span>3</span></div>
+            <div class="score-bar-bg"><div class="score-bar-fill" style="width:24%; background:#2ecc71"></div></div>
+          </div>
+        </div>
+        <div class="card-sub" style="margin-top:14px">Total: <strong>24 findings</strong></div>
+      </div>
+
+      <!-- Category scores -->
+      <div class="card">
+        <div class="card-label">Category Risk Scores</div>
+        <div style="margin-top:10px">
+          <div class="score-bar-wrap">
+            <div class="score-bar-label"><span>Privileged Access</span><span style="font-weight:700">80</span></div>
+            <div class="score-bar-bg"><div class="score-bar-fill" style="width:80%; background:#e74c3c"></div></div>
+          </div><div class="score-bar-wrap">
+            <div class="score-bar-label"><span>Kerberos / SPNs</span><span style="font-weight:700">80</span></div>
+            <div class="score-bar-bg"><div class="score-bar-fill" style="width:80%; background:#e74c3c"></div></div>
+          </div><div class="score-bar-wrap">
+            <div class="score-bar-label"><span>Account Hygiene</span><span style="font-weight:700">71</span></div>
+            <div class="score-bar-bg"><div class="score-bar-fill" style="width:71%; background:#e67e22"></div></div>
+          </div><div class="score-bar-wrap">
+            <div class="score-bar-label"><span>Group Policy</span><span style="font-weight:700">70</span></div>
+            <div class="score-bar-bg"><div class="score-bar-fill" style="width:70%; background:#e67e22"></div></div>
+          </div><div class="score-bar-wrap">
+            <div class="score-bar-label"><span>Service Accounts</span><span style="font-weight:700">64</span></div>
+            <div class="score-bar-bg"><div class="score-bar-fill" style="width:64%; background:#e67e22"></div></div>
+          </div><div class="score-bar-wrap">
+            <div class="score-bar-label"><span>Password Policy</span><span style="font-weight:700">60</span></div>
+            <div class="score-bar-bg"><div class="score-bar-fill" style="width:60%; background:#e67e22"></div></div>
+          </div><div class="score-bar-wrap">
+            <div class="score-bar-label"><span>Infrastructure</span><span style="font-weight:700">48</span></div>
+            <div class="score-bar-bg"><div class="score-bar-fill" style="width:48%; background:#f1c40f"></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Domain stats -->
+    <div class="card" style="margin-bottom:20px">
+      <div class="card-label" style="margin-bottom: 16px">Domain Statistics</div>
+      <div class="stat-grid">
+        <div class="stat-item"><div class="stat-num">842</div><div class="stat-lbl">Total Users</div></div>
+        <div class="stat-item"><div class="stat-num">358</div><div class="stat-lbl">Computers</div></div>
+        <div class="stat-item"><div class="stat-num">124</div><div class="stat-lbl">Groups</div></div>
+        <div class="stat-item"><div class="stat-num">24</div><div class="stat-lbl">Security Findings</div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 2: FINDINGS -->
+  <section id="findings">
+    <h2><span class="section-num">2</span> Security Findings</h2>
+    <div class="filter-bar">
+      <button class="filter-btn active" onclick="filterFindings('all', this)">All (24)</button>
+      <button class="filter-btn" onclick="filterFindings(\"CRITICAL\", this)" style="border-color:#e74c3c55">CRITICAL (7)</button><button class="filter-btn" onclick="filterFindings(\"HIGH\", this)" style="border-color:#e67e2255">HIGH (8)</button><button class="filter-btn" onclick="filterFindings(\"MEDIUM\", this)" style="border-color:#f1c40f55">MEDIUM (6)</button><button class="filter-btn" onclick="filterFindings(\"LOW\", this)" style="border-color:#2ecc7155">LOW (3)</button>
+    </div>
+    <div id="findings-container">
+      <div class="finding-card" data-level="CRITICAL" style="border-left-color:#e74c3c"><div class="finding-header"><span class="badge" style="background:#e74c3c">CRITICAL</span><strong style="font-size:15px">Privileged Accounts Registered with SPNs</strong><span class="mitre">T1558.003</span><span style="margin-left:auto;font-size:12px;color:var(--muted)">Kerberos / SPNs</span></div><p>2 privileged account(s) have SPNs registered, enabling Kerberoasting attacks against high-value targets.</p><ul><li><code>ea_service → http/easervice.corp.local</code></li><li><code>adm_legacy → TERMSRV/legacyterm.corp.local</code></li></ul><div class="remediation">🔧 <strong>Remediation:</strong> Remove SPNs from privileged accounts. Use dedicated, low-privilege service accounts.</div></div><div class="finding-card" data-level="CRITICAL" style="border-left-color:#e74c3c"><div class="finding-header"><span class="badge" style="background:#e74c3c">CRITICAL</span><strong style="font-size:15px">Dangerous GPO Permission: Temp Debug GPO</strong><span class="mitre">T1484.001</span><span style="margin-left:auto;font-size:12px;color:var(--muted)">Group Policy</span></div><p>GPO 'Temp Debug GPO' grants Everyone the rights: GpoEditDeleteModifySecurity. Attackers can modify GPO to execute code domain-wide.</p><ul><li><code>GPO: Temp Debug GPO</code></li><li><code>Account: Everyone</code></li><li><code>Rights: GpoEditDeleteModifySecurity</code></li></ul><div class="remediation">🔧 <strong>Remediation:</strong> Remove all non-administrative edit permissions from GPOs. Audit with Get-GPOReport.</div></div><div class="finding-card" data-level="CRITICAL" style="border-left-color:#e74c3c"><div class="finding-header"><span class="badge" style="background:#e74c3c">CRITICAL</span><strong style="font-size:15px">Account Lockout Policy Disabled</strong><span class="mitre">T1110.001</span><span style="margin-left:auto;font-size:12px;color:var(--muted)">Password Policy</span></div><p>No account lockout threshold is configured. This allows unlimited brute-force attempts.</p><ul><li><code>lockoutThreshold = 0 (disabled)</code></li></ul><div class="remediation">🔧 <strong>Remediation:</strong> Set lockout threshold to 5 or fewer attempts. Configure lockout duration ≥30 min.</div></div><div class="finding-card" data-level="CRITICAL" style="border-left-color:#e74c3c"><div class="finding-header"><span class="badge" style="background:#e74c3c">CRITICAL</span><strong style="font-size:15px">Stale Privileged Accounts Still Active</strong><span class="mitre">T1078</span><span style="margin-left:auto;font-size:12px;color:var(--muted)">Privileged Access</span></div><p>2 Tier-0 account(s) have not logged in for >90 days but remain active.</p><ul><li><code>Stale privileged accounts: adm_legacy, t.jones</code></li></ul><div class="remediation">🔧 <strong>Remediation:</strong> Disable or remove stale privileged accounts immediately. Conduct regular access reviews.</div></div><div class="finding-card" data-level="CRITICAL" style="border-left-color:#e74c3c"><div class="finding-header"><span class="badge" style="background:#e74c3c">CRITICAL</span><strong style="font-size:15px">Stale Privileged Accounts – Immediate Risk</strong><span class="mitre">T1078</span><span style="margin-left:auto;font-size:12px;color:var(--muted)">Account Hygiene</span></div><p>2 stale account(s) hold privileged group memberships and have not logged in recently.</p><ul><li><code>adm_legacy – groups: Domain Admins</code></li><li><code>t.jones – groups: Domain Admins</code></li></ul><div class="remediation">🔧 <strong>Remediation:</strong> Disable immediately. Conduct formal access review and remove group memberships.</div></div><div class="finding-card" data-level="CRITICAL" style="border-left-color:#e74c3c"><div class="finding-header"><span class="badge" style="background:#e74c3c">CRITICAL</span><strong style="font-size:15px">Service Accounts in Domain Admins</strong><span class="mitre">T1078.002</span><span style="margin-left:auto;font-size:12px;color:var(--muted)">Privileged Access</span></div><p>1 service account(s) are members of Domain Admins. Service accounts should follow least-privilege.</p><ul><li><code>Offending accounts: svc_backup</code></li></ul><div class="remediation">🔧 <strong>Remediation:</strong> Move service accounts to dedicated OUs with minimal permissions. Use gMSAs.</div></div><div class="finding-card" data-level="CRITICAL" style="border-left-color:#e74c3c"><div class="finding-header"><span class="badge" style="background:#e74c3c">CRITICAL</span><strong style="font-size:15px">Kerberoastable Accounts Using Weak Encryption</strong><span class="mitre">T1558.003</span><span style="margin-left:auto;font-size:12px;color:var(--muted)">Kerberos / SPNs</span></div><p>6 SPN(s) use RC4-HMAC or DES encryption, making them trivially Kerberoastable offline.</p><ul><li><code>svc_sql → MSSQLSvc/sql01.corp.local:1433 (RC4-HMAC)</code></li><li><code>svc_exchange → exchangeMDB/exch01.corp.local (RC4-HMAC)</code></li><li><code>ea_service → http/easervice.corp.local (RC4-HMAC)</code></li><li><code>svc_crm → MSSQLSvc/crm-db.corp.local:1433 (RC4-HMAC)</code></li><li><code>svc_erp → MSSQLSvc/erp01.corp.local:1433 (DES)</code></li><li><code>adm_legacy → TERMSRV/legacyterm.corp.local (RC4-HMAC)</code></li></ul><div class="remediation">🔧 <strong>Remediation:</strong> Set AES256 encryption on all service accounts. Disable RC4/DES in Kerberos policy.</div></div><div class="finding-card" data-level="HIGH" style="border-left-color:#e67e22"><div class="finding-header"><span class="badge" style="background:#e67e22">HIGH</span><strong style="font-size:15px">Dangerous GPO Permission: Legacy App Compatibility</strong><span class="mitre">T1484.001</span><span style="margin-left:auto;font-size:12px;color:var(--muted)">Group Policy</span></div><p>GPO 'Legacy App Compatibility' grants Domain Users the rights: GpoEditDeleteModifySecurity. Attackers can modify GPO to execute code domain-wide.</p><ul><li><code>GPO: Legacy App Compatibility</code></li><li><code>Account: Domain Users</code></li><li><code>Rights: GpoEditDeleteModifySecurity</code></li></ul><div class="remediation">🔧 <strong>Remediation:</strong> Remove all non-administrative edit permissions from GPOs. Audit with Get-GPOReport.</div></div><div class="finding-card" data-level="HIGH" style="border-left-color:#e67e22"><div class="finding-header"><span class="badge" style="background:#e67e22">HIGH</span><strong style="font-size:15px">Dangerous GPO Permission: Old Software Deploy</strong><span class="mitre">T1484.001</span><span style="margin-left:auto;font-size:12px;color:var(--muted)">Group Policy</span></div><p>GPO 'Old Software Deploy' grants Authenticated Users the rights: GpoEdit. Attackers can modify GPO to execute code domain-wide.</p><ul><li><code>GPO: Old Software Deploy</code></li><li><code>Account: Authenticated Users</code></li><li><code>Rights: GpoEdit</code></li></ul><div class="remediation">🔧 <strong>Remediation:</strong> Remove all non-administrative edit permissions from GPOs. Audit with Get-GPOReport.</div></div><div class="finding-card" data-level="HIGH" style="border-left-color:#e67e22"><div class="finding-header"><span class="badge" style="background:#e67e22">HIGH</span><strong style="font-size:15px">LAPS (Local Admin Password Solution) Not Deployed</strong><span class="mitre">T1021.002</span><span style="margin-left:auto;font-size:12px;color:var(--muted)">Infrastructure</span></div><p>LAPS is not deployed. Local Administrator accounts likely share a common password across machines, enabling lateral movement.</p><ul><li><code>lapsDeployed = False</code></li></ul><div class="remediation">🔧 <strong>Remediation:</strong> Deploy Microsoft LAPS or Windows LAPS to manage local admin passwords.</div></div><div class="finding-card" data-level="HIGH" style="border-left-color:#e67e22"><div class="finding-header"><span class="badge" style="background:#e67e22">HIGH</span><strong style="font-size:15px">Privileged Accounts with Aged Passwords</strong><span class="mitre">T1110</span><span style="margin-left:auto;font-size:12px;color:var(--muted)">Privileged Access</span></div><p>7 Tier-0 account(s) have passwords older than 90 days.</p><ul><li><code>j.smith (200d)</code></li><li><code>svc_backup (500d)</code></li><li><code>adm_legacy (400d)</code></li><li><code>t.jones (700d)</code></li><li><code>j.smith (200d)</code></li><li><code>ea_service (730d)</code></li></ul><div class="remediation">🔧 <strong>Remediation:</strong> Force password reset for Tier-0 accounts. Consider PAM rotation.</div></div><div class="finding-card" data-level="HIGH" style="border-left-color:#e67e22"><div class="finding-header"><span class="badge" style="background:#e67e22">HIGH</span><strong style="font-size:15px">Guest Account Is Enabled</strong><span class="mitre">T1078.001</span><span style="margin-left:auto;font-size:12px;color:var(--muted)">Account Hygiene</span></div><p>The built-in Guest account is enabled. This is a well-known attack vector.</p><ul><li><code>Guest account enabled</code></li></ul><div class="remediation">🔧 <strong>Remediation:</strong> Disable and rename the Guest account.</div></div><div class="finding-card" data-level="HIGH" style="border-left-color:#e67e22"><div class="finding-header"><span class="badge" style="background:#e67e22">HIGH</span><strong style="font-size:15px">Weak Minimum Password Length (8 characters)</strong><span class="mitre">T1110</span><span style="margin-left:auto;font-size:12px;color:var(--muted)">Password Policy</span></div><p>Domain password policy requires only 8 characters. Minimum recommended is 12.</p><ul><li><code>minPasswordLength = 8</code></li></ul><div class="remediation">🔧 <strong>Remediation:</strong> Increase minimum password length to 12+ characters.</div></div><div class="finding-card" data-level="HIGH" style="border-left-color:#e67e22"><div class="finding-header"><span class="badge" style="background:#e67e22">HIGH</span><strong style="font-size:15px">Service Accounts with Passwords Older Than 1 Year</strong><span class="mitre">T1110</span><span style="margin-left:auto;font-size:12px;color:var(--muted)">Service Accounts</span></div><p>5 service account(s) have not had passwords changed in over a year.</p><ul><li><code>svc_backup (500d)</code></li><li><code>svc_sql (730d)</code></li><li><code>svc_dns (800d)</code></li><li><code>ea_service (730d)</code></li><li><code>svc_old (1200d)</code></li></ul><div class="remediation">🔧 <strong>Remediation:</strong> Rotate service account passwords and migrate to gMSA.</div></div><div class="finding-card" data-level="HIGH" style="border-left-color:#e67e22"><div class="finding-header"><span class="badge" style="background:#e67e22">HIGH</span><strong style="font-size:15px">Service Accounts with Non-Expiring Passwords</strong><span class="mitre">T1078.003</span><span style="margin-left:auto;font-size:12px;color:var(--muted)">Service Accounts</span></div><p>6 service account(s) have passwords set to never expire. This is a significant attack surface.</p><ul><li><code>svc_backup</code></li><li><code>svc_sql</code></li><li><code>svc_dns</code></li><li><code>svc_exchange</code></li><li><code>ea_service</code></li><li><code>svc_old</code></li></ul><div class="remediation">🔧 <strong>Remediation:</strong> Transition to Group Managed Service Accounts (gMSA) wherever possible.</div></div><div class="finding-card" data-level="MEDIUM" style="border-left-color:#f1c40f"><div class="finding-header"><span class="badge" style="background:#f1c40f">MEDIUM</span><strong style="font-size:15px">Disabled Accounts Retaining Privileged Group Membership</strong><span style="margin-left:auto;font-size:12px;color:var(--muted)">Privileged Access</span></div><p>1 disabled account(s) still hold privileged group memberships.</p><ul><li><code>t.jones (Domain Admins)</code></li></ul><div class="remediation">🔧 <strong>Remediation:</strong> Remove group memberships from disabled accounts and purge after 30 days.</div></div><div class="finding-card" data-level="MEDIUM" style="border-left-color:#f1c40f"><div class="finding-header"><span class="badge" style="background:#f1c40f">MEDIUM</span><strong style="font-size:15px">Large Kerberoastable Attack Surface (7 SPNs)</strong><span class="mitre">T1558.003</span><span style="margin-left:auto;font-size:12px;color:var(--muted)">Kerberos / SPNs</span></div><p>A total of 7 accounts have SPNs, creating a broad Kerberoasting attack surface.</p><ul><li><code>svc_sql → MSSQLSvc/sql01.corp.local:1433</code></li><li><code>svc_web → HTTP/webserver.corp.local</code></li><li><code>svc_exchange → exchangeMDB/exch01.corp.local</code></li><li><code>ea_service → http/easervice.corp.local</code></li><li><code>svc_crm → MSSQLSvc/crm-db.corp.local:1433</code></li><li><code>svc_erp → MSSQLSvc/erp01.corp.local:1433</code></li></ul><div class="remediation">🔧 <strong>Remediation:</strong> Audit all SPNs. Remove unnecessary ones. Use gMSAs.</div></div><div class="finding-card" data-level="MEDIUM" style="border-left-color:#f1c40f"><div class="finding-header"><span class="badge" style="background:#f1c40f">MEDIUM</span><strong style="font-size:15px">Stale Service Accounts Still Enabled</strong><span style="margin-left:auto;font-size:12px;color:var(--muted)">Service Accounts</span></div><p>1 enabled service account(s) have not been used in >90 days.</p><ul><li><code>svc_old</code></li></ul><div class="remediation">🔧 <strong>Remediation:</strong> Disable and review stale service accounts. Remove if decommissioned.</div></div><div class="finding-card" data-level="MEDIUM" style="border-left-color:#f1c40f"><div class="finding-header"><span class="badge" style="background:#f1c40f">MEDIUM</span><strong style="font-size:15px">Outdated Domain Functional Level (Windows Server 2012 R2)</strong><span style="margin-left:auto;font-size:12px;color:var(--muted)">Infrastructure</span></div><p>The domain runs at a functional level of Windows Server 2012 R2. Older levels miss security features (Protected Users group, claims-based auth).</p><ul><li><code>functionalLevel = Windows Server 2012 R2</code></li></ul><div class="remediation">🔧 <strong>Remediation:</strong> Upgrade domain functional level to Windows Server 2016 or higher.</div></div><div class="finding-card" data-level="MEDIUM" style="border-left-color:#f1c40f"><div class="finding-header"><span class="badge" style="background:#f1c40f">MEDIUM</span><strong style="font-size:15px">Password Maximum Age Too Long (180 days)</strong><span style="margin-left:auto;font-size:12px;color:var(--muted)">Password Policy</span></div><p>Passwords may not be changed for up to 180 days. Recommended ≤90 days.</p><ul><li><code>maxPasswordAge = 180 days</code></li></ul><div class="remediation">🔧 <strong>Remediation:</strong> Reduce maxPasswordAge to 90 days or less.</div></div><div class="finding-card" data-level="MEDIUM" style="border-left-color:#f1c40f"><div class="finding-header"><span class="badge" style="background:#f1c40f">MEDIUM</span><strong style="font-size:15px">5 Stale User/Service Accounts Detected</strong><span style="margin-left:auto;font-size:12px;color:var(--muted)">Account Hygiene</span></div><p>5 accounts have not logged in for >90 days.</p><ul><li><code>adm_legacy</code></li><li><code>t.jones</code></li><li><code>svc_old</code></li><li><code>c.temp</code></li><li><code>guest</code></li></ul><div class="remediation">🔧 <strong>Remediation:</strong> Implement automated stale account detection and quarterly access reviews.</div></div><div class="finding-card" data-level="LOW" style="border-left-color:#2ecc71"><div class="finding-header"><span class="badge" style="background:#2ecc71">LOW</span><strong style="font-size:15px">Low Password History Count (5)</strong><span style="margin-left:auto;font-size:12px;color:var(--muted)">Password Policy</span></div><p>Password history is only 5. Users can recycle passwords frequently.</p><ul><li><code>passwordHistoryCount = 5</code></li></ul><div class="remediation">🔧 <strong>Remediation:</strong> Set password history count to 24 (Microsoft best practice).</div></div><div class="finding-card" data-level="LOW" style="border-left-color:#2ecc71"><div class="finding-header"><span class="badge" style="background:#2ecc71">LOW</span><strong style="font-size:15px">3 Unlinked GPO(s) Found</strong><span style="margin-left:auto;font-size:12px;color:var(--muted)">Group Policy</span></div><p>Unlinked GPOs are orphaned objects that may contain sensitive configurations and create clutter/confusion.</p><ul><li><code>Unlinked Test Policy</code></li><li><code>Old Software Deploy</code></li><li><code>Temp Debug GPO</code></li></ul><div class="remediation">🔧 <strong>Remediation:</strong> Delete or archive unused GPOs. Audit all GPOs quarterly.</div></div><div class="finding-card" data-level="LOW" style="border-left-color:#2ecc71"><div class="finding-header"><span class="badge" style="background:#2ecc71">LOW</span><strong style="font-size:15px">Active Directory Recycle Bin Disabled</strong><span style="margin-left:auto;font-size:12px;color:var(--muted)">Infrastructure</span></div><p>The AD Recycle Bin is disabled. Deleting AD objects is irreversible without backups.</p><ul><li><code>recyleBinEnabled = False</code></li></ul><div class="remediation">🔧 <strong>Remediation:</strong> Enable the AD Recycle Bin via Enable-ADOptionalFeature.</div></div>
+    </div>
+  </section>
+
+  <!-- SECTION 3: ATTACK PATHS -->
+  <section id="attack-paths">
+    <h2><span class="section-num">3</span> Attack Path Analysis</h2>
+    <p style="color:var(--muted);margin-bottom:18px;font-size:14px">
+      Modeled privilege escalation paths based on discovered misconfigurations. Probability scores indicate likelihood of successful exploitation by a skilled attacker.
+    </p>
+    
+            <div class="attack-path" data-level="CRITICAL">
+              <div class="path-header">
+                <span class="badge" style="background:#e74c3c">CRITICAL</span> Path #1: Kerberoasting → Privileged Account Compromise
+                <span class="prob">87% probability</span>
+                <span class="mitre">T1558.003</span>
+              </div>
+              <div class="path-chain"><span class="path-node">Low-Privilege User</span> → <span class="path-node">Request TGS</span> → <span class="path-node">Crack ea_service Hash</span> → <span class="path-node">Domain Admin</span></div>
+              <p>Attacker requests TGS for SPN 'http/easervice.corp.local' (RC4, privileged). Offline cracking yields DA credentials.</p>
+            </div>
+            <div class="attack-path" data-level="CRITICAL">
+              <div class="path-header">
+                <span class="badge" style="background:#e74c3c">CRITICAL</span> Path #2: Credential Dumping (LSASS) → Stale DA Account
+                <span class="prob">82% probability</span>
+                <span class="mitre">T1003.001</span>
+              </div>
+              <div class="path-chain"><span class="path-node">Compromised Workstation</span> → <span class="path-node">Dump adm_legacy Credentials</span> → <span class="path-node">DA Privilege</span></div>
+              <p>Attacker dumps LSASS on a workstation to recover cached credentials for 'adm_legacy' (DA, stale, still enabled).</p>
+            </div>
+            <div class="attack-path" data-level="CRITICAL">
+              <div class="path-header">
+                <span class="badge" style="background:#e74c3c">CRITICAL</span> Path #3: GPO Modification → Malicious Script Deployment
+                <span class="prob">78% probability</span>
+                <span class="mitre">T1484.001</span>
+              </div>
+              <div class="path-chain"><span class="path-node">Domain User</span> → <span class="path-node">Modify GPO: Legacy App Compatibility</span> → <span class="path-node">Code Execution on All Linked OUs</span> → <span class="path-node">Domain Compromise</span></div>
+              <p>Account 'Domain Users' can edit GPO 'Legacy App Compatibility'. Attacker adds immediate scheduled task or script to all linked OUs.</p>
+            </div>
+            <div class="attack-path" data-level="HIGH">
+              <div class="path-header">
+                <span class="badge" style="background:#e67e22">HIGH</span> Path #4: Pass-the-Hash → No LAPS → Lateral Movement
+                <span class="prob">73% probability</span>
+                <span class="mitre">T1021.002</span>
+              </div>
+              <div class="path-chain"><span class="path-node">Compromised Service Account</span> → <span class="path-node">Local Admin (same password everywhere)</span> → <span class="path-node">Lateral Movement</span> → <span class="path-node">DC</span></div>
+              <p>Without LAPS, local admin accounts share the same password. Attacker uses Pass-the-Hash to move laterally across all machines.</p>
+            </div>
+            <div class="attack-path" data-level="HIGH">
+              <div class="path-header">
+                <span class="badge" style="background:#e67e22">HIGH</span> Path #5: AS-REP Roasting + No Lockout Policy
+                <span class="prob">65% probability</span>
+                <span class="mitre">T1558.004</span>
+              </div>
+              <div class="path-chain"><span class="path-node">Unauthenticated / Low-Priv</span> → <span class="path-node">AS-REP Roast (no pre-auth required)</span> → <span class="path-node">Offline Hash Crack</span> → <span class="path-node">Account Access</span></div>
+              <p>No lockout policy allows unlimited AS-REP Roasting requests. Accounts without Kerberos pre-authentication can be targeted.</p>
+            </div>
+            <div class="attack-path" data-level="HIGH">
+              <div class="path-header">
+                <span class="badge" style="background:#e67e22">HIGH</span> Path #6: DnsAdmins Abuse → Arbitrary DLL Load on DC
+                <span class="prob">69% probability</span>
+                <span class="mitre">T1574.002</span>
+              </div>
+              <div class="path-chain"><span class="path-node">Compromise DnsAdmin SVC Account</span> → <span class="path-node">Load Malicious DLL via DNS</span> → <span class="path-node">SYSTEM on Domain Controller</span></div>
+              <p>'svc_dns' is in DnsAdmins. Attacker uses dnscmd to load a malicious DLL, gaining SYSTEM on the DC.</p>
+            </div>
+  </section>
+
+  <!-- SECTION 4: WHAT-IF SIMULATIONS -->
+  <section id="simulations">
+    <h2><span class="section-num">4</span> What-If Remediation Simulations</h2>
+    <p style="color:var(--muted);margin-bottom:18px;font-size:14px">
+      Projected risk score changes if specific remediation actions were applied.
+    </p>
+    <div class="card">
+      <table class="sim-table">
+        <thead><tr><th>Scenario</th><th>Description</th><th>Current Score</th><th>Projected Score</th><th>Impact</th><th>Findings</th></tr></thead>
+        <tbody><tr><td colspan="6" style="text-align:center;color:var(--muted)">No simulations run.</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+</main>
+
+<footer class="footer">
+  <p>Generated by <strong>AD Security Audit Engine</strong> · 2026-02-26 12:40 UTC · <span style="color:var(--critical)">CONFIDENTIAL – For authorised personnel only</span></p>
+</footer>
+
+<script>
+function filterFindings(level, btn) {
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  document.querySelectorAll('#findings-container .finding-card').forEach(card => {
+    card.style.display = (level === 'all' || card.dataset.level === level) ? 'block' : 'none';
+  });
+}
+
+// Animate score bars on load
+window.addEventListener('load', () => {
+  document.querySelectorAll('.score-bar-fill').forEach(bar => {
+    const w = bar.style.width;
+    bar.style.width = '0%';
+    setTimeout(() => bar.style.width = w, 200);
+  });
+});
+</script>
+</body>
+</html>
